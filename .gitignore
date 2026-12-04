@@ -1,0 +1,19 @@
+# Local Netlify folder
+.netlify
+.env
+# Dependencies
+node_modules/
+
+# Environment variables
+.env.*
+!.env.example
+
+# Local database files
+.netlify/
+
+# Operating system files
+.DS_Store
+Thumbs.db
+
+# Backup archives
+*.zip
