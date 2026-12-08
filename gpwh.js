@@ -990,196 +990,200 @@ if (checkoutProductContainer) {
 
 // GETTING THE CUSTOMER FORM FROM THE HTML DOCUMENT
 const customerForm = document.querySelector('.customerForm');
-// GETTING THE CUSTOMER NAME, EMAIL, TELEPHONE AND ADDRESS FROM THE HTML DOCUMENT
-const name = document.querySelector('#name');
-const tel = document.querySelector('#tel');
-const address = document.querySelector('#address');
-const email = document.querySelector('#email');
-// GETTING THE NAME ERROR ELEMENT
-const nameError = name.parentElement.querySelector('.error');
-// GETTING THE TELEPHONE ERROR ELEMENT
-const telError = tel.parentElement.querySelector('.error');
-// GETTING THE ADDRESS ERROR ELEMENT
-const addressError = address.parentElement.querySelector('.error');
-// GETTING THE EMAIL ERROR ELEMENT
-const emailError = email.parentElement.querySelector('.error');
-const checkoutError = document.querySelector('.checkoutError');
-const paymentBtn = document.querySelector('.paymentBtn');
-// ADDING A FUNCTION TO ADD AND REMOVE A CLASS FOR INVALID AND VALID INPUTS
-const setInputError = (invalidInput) => {
-  invalidInput.classList.add('inputError');
-};
-const clearInputError = (validInput) => {
-  validInput.classList.remove('inputError');
-};
-const resetPaymentButton = () => {
-  isProcessingPayment = false; // Reset the flag when payment processing is complete
-  paymentBtn.disabled = false; // Enable the payment button
-  paymentBtn.textContent = 'Pay Now'; // Reset button text to original state
-};
-let isProcessingPayment = false; // Flag to track if payment is being processed
-// ADDING AN EVENT LISTENER TO THE CUSTOMER FORM TO GET THE CUSTOMER INFORMATION
-customerForm.addEventListener('submit', async (submission) => {
-  // PREVENTING THE DEFAULT BEHAVIOR OF THE FORM SUBMISSION
-  submission.preventDefault();
-  if (isProcessingPayment) {
-    return; // Exit if payment is already being processed
-  }
-  // STORING THE CUSTOMER INFORMATION IN VARIABLES
-  const nameValue = name.value;
-  const telValue = tel.value;
-  const addressValue = address.value;
-  const emailValue = email.value;
-  // GIVING A CONDITION TO CHECK IF THE CUSTOMER INFORMATION IS EMPTY AND DISPLAYING AN ERROR MESSAGE
-  if (nameValue === '') {
-    nameError.textContent = 'Please enter your name';
-    setInputError(name);
-    // GIVING A CONDITION TO CHECK IF THE CUSTOMER INFORMATION IS EMPTY AND DISPLAYING AN ERROR MESSAGE
-  } else if (emailValue === '') {
-    emailError.textContent = 'Please enter your email address';
-    setInputError(email);
-    // GIVING A CONDITION TO CHECK IF THE CUSTOMER INFORMATION IS EMPTY AND DISPLAYING AN ERROR MESSAGE
-  } else if (telValue === '') {
-    telError.textContent = 'Please enter your phone number';
-    setInputError(tel);
-    // GIVING A CONDITION TO CHECK IF THE CUSTOMER INFORMATION IS EMPTY AND DISPLAYING AN ERROR MESSAGE
-  } else if (addressValue === '') {
-    addressError.textContent = 'Please enter your address';
-    setInputError(address);
-  } else {
-    isProcessingPayment = true; // Set the flag to true when payment processing starts
-    paymentBtn.disabled = true; // Disable the payment button to prevent multiple submissions
-    paymentBtn.textContent = 'Processing Payment...'; // Update button text to indicate processing
-    // CREATING A NEW OBJECT TO STORE THE CUSTOMERS INFO AND CART ITEMS FOR PAYMENT
-    const orderData = {
-      customerInformation: {
-        name: nameValue,
-        email: emailValue,
-        tel: telValue,
-        address: addressValue,
-      },
-      // CREATING A MAP ARRAY METHOD TO CREATE A NEW ARRAY FOR THE CART ITEMS
-      items: productCart.map((cartItems) => {
-        return {
-          productId: cartItems.product.id,
-          productQuantity: cartItems.quantity,
-        };
-      }),
-    };
-    console.log('ADDRESS BEING SUBMITTED:', JSON.stringify(addressValue));
-    console.log(orderData.items);
-    console.log(typeof orderData.items[0].productId);
-    // Creating a variable to store the data fetched for the order data of the customer
-    try {
-      const payResponse = await fetch('/.netlify/functions/create-payment', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(orderData),
-      });
-      if (!payResponse.ok) {
-        const payData = await payResponse.json();
-        checkoutError.textContent =
-          payData.message || "We couldn't start your payment. Please try again later";
-        if (payData.code === 'PRE_INIT_FAILED' || payData.code === 'PAYMENT_INIT_FAILED') {
-          resetPaymentButton();
-        }
-        return;
-      }
-      // Creating a variable that holds information about the payment response
-      const payData = await payResponse.json();
-      // // Validating the url to check if it exist, a string and it isn't empty or has whitespace
-      if (
-        !payData.authorizationUrl ||
-        typeof payData.authorizationUrl !== 'string' ||
-        !payData.authorizationUrl.trim()
-      ) {
-        checkoutError.textContent = "We couldn't prepare your payment. Please try again later.";
-        if (payData.code === 'PAYMENT_INIT_FAILED' || payData.code === 'PRE_INIT_FAILED') {
-          resetPaymentButton();
-        } else {
-          //Keep checkout locked because payment initialization is uncertain
-        }
-        return;
-      }
-      // Passing the checkout url into a variable
-      const payDataUrl = new URL(payData.authorizationUrl);
-      // Validating the url to check if it is a valid url and it is from paystack
-      if (
-        payDataUrl.protocol !== 'https:' ||
-        payDataUrl.hostname !== 'checkout.paystack.com' ||
-        payDataUrl.port
-      ) {
-        checkoutError.textContent = "We couldn't prepare your payment. Please try again later";
-        return;
-      }
-      // Redirecting the page to the paystack page
-      window.location.href = payDataUrl.href;
-      // Catching any error the server throws
-    } catch (error) {
-      console.error('Error preparing payment:', error);
-      checkoutError.textContent =
-        'Something went wrong while preparing your payment. Please try again later.';
+if (customerForm) {
+  // GETTING THE CUSTOMER NAME, EMAIL, TELEPHONE AND ADDRESS FROM THE HTML DOCUMENT
+  const name = document.querySelector('#name');
+  const tel = document.querySelector('#tel');
+  const address = document.querySelector('#address');
+  const email = document.querySelector('#email');
+  // GETTING THE NAME ERROR ELEMENT
+  const nameError = name.parentElement.querySelector('.error');
+  // GETTING THE TELEPHONE ERROR ELEMENT
+  const telError = tel.parentElement.querySelector('.error');
+  // GETTING THE ADDRESS ERROR ELEMENT
+  const addressError = address.parentElement.querySelector('.error');
+  // GETTING THE EMAIL ERROR ELEMENT
+  const emailError = email.parentElement.querySelector('.error');
+  const checkoutError = document.querySelector('.checkoutError');
+  const paymentBtn = document.querySelector('.paymentBtn');
+  // ADDING A FUNCTION TO ADD AND REMOVE A CLASS FOR INVALID AND VALID INPUTS
+  const setInputError = (invalidInput) => {
+    invalidInput.classList.add('inputError');
+  };
+  const clearInputError = (validInput) => {
+    validInput.classList.remove('inputError');
+  };
+  const resetPaymentButton = () => {
+    isProcessingPayment = false; // Reset the flag when payment processing is complete
+    paymentBtn.disabled = false; // Enable the payment button
+    paymentBtn.textContent = 'Pay Now'; // Reset button text to original state
+  };
+  let isProcessingPayment = false; // Flag to track if payment is being processed
+  // ADDING AN EVENT LISTENER TO THE CUSTOMER FORM TO GET THE CUSTOMER INFORMATION
+  customerForm.addEventListener('submit', async (submission) => {
+    // PREVENTING THE DEFAULT BEHAVIOR OF THE FORM SUBMISSION
+    submission.preventDefault();
+    if (isProcessingPayment) {
+      return; // Exit if payment is already being processed
     }
-  }
-});
+    // STORING THE CUSTOMER INFORMATION IN VARIABLES
+    const nameValue = name.value;
+    const telValue = tel.value;
+    const addressValue = address.value.trim();
+    const emailValue = email.value;
+    // GIVING A CONDITION TO CHECK IF THE CUSTOMER INFORMATION IS EMPTY AND DISPLAYING AN ERROR MESSAGE
+    if (nameValue === '') {
+      nameError.textContent = 'Please enter your name';
+      setInputError(name);
+      // GIVING A CONDITION TO CHECK IF THE CUSTOMER INFORMATION IS EMPTY AND DISPLAYING AN ERROR MESSAGE
+    } else if (emailValue === '') {
+      emailError.textContent = 'Please enter your email address';
+      setInputError(email);
+      // GIVING A CONDITION TO CHECK IF THE CUSTOMER INFORMATION IS EMPTY AND DISPLAYING AN ERROR MESSAGE
+    } else if (telValue === '') {
+      telError.textContent = 'Please enter your phone number';
+      setInputError(tel);
+      // GIVING A CONDITION TO CHECK IF THE CUSTOMER INFORMATION IS EMPTY AND DISPLAYING AN ERROR MESSAGE
+    } else if (addressValue === '') {
+      addressError.textContent = 'Please enter your address';
+      setInputError(address);
+    } else {
+      isProcessingPayment = true; // Set the flag to true when payment processing starts
+      paymentBtn.disabled = true; // Disable the payment button to prevent multiple submissions
+      paymentBtn.textContent = 'Processing Payment...'; // Update button text to indicate processing
+      // CREATING A NEW OBJECT TO STORE THE CUSTOMERS INFO AND CART ITEMS FOR PAYMENT
+      const orderData = {
+        customerInformation: {
+          name: nameValue,
+          email: emailValue,
+          tel: telValue,
+          address: addressValue,
+        },
+        // CREATING A MAP ARRAY METHOD TO CREATE A NEW ARRAY FOR THE CART ITEMS
+        items: productCart.map((cartItems) => {
+          return {
+            productId: cartItems.product.id,
+            productQuantity: cartItems.quantity,
+          };
+        }),
+      };
+      console.log('ADDRESS BEING SUBMITTED:', JSON.stringify(addressValue));
+      console.log(orderData.items);
+      console.log(typeof orderData.items[0].productId);
+      // Creating a variable to store the data fetched for the order data of the customer
+      try {
+        const payResponse = await fetch('/.netlify/functions/create-payment', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(orderData),
+        });
+        if (!payResponse.ok) {
+          const payData = await payResponse.json();
+          checkoutError.textContent =
+            payData.message || "We couldn't start your payment. Please try again later";
+          if (payData.code === 'PRE_INIT_FAILED' || payData.code === 'PAYMENT_INIT_FAILED') {
+            resetPaymentButton();
+          }
+          return;
+        }
+        // Creating a variable that holds information about the payment response
+        const payData = await payResponse.json();
+        // // Validating the url to check if it exist, a string and it isn't empty or has whitespace
+        if (
+          !payData.authorizationUrl ||
+          typeof payData.authorizationUrl !== 'string' ||
+          !payData.authorizationUrl.trim()
+        ) {
+          checkoutError.textContent = "We couldn't prepare your payment. Please try again later.";
+          if (payData.code === 'PAYMENT_INIT_FAILED' || payData.code === 'PRE_INIT_FAILED') {
+            resetPaymentButton();
+          } else {
+            //Keep checkout locked because payment initialization is uncertain
+          }
+          return;
+        }
+        // Passing the checkout url into a variable
+        const payDataUrl = new URL(payData.authorizationUrl);
+        // Validating the url to check if it is a valid url and it is from paystack
+        if (
+          payDataUrl.protocol !== 'https:' ||
+          payDataUrl.hostname !== 'checkout.paystack.com' ||
+          payDataUrl.port
+        ) {
+          checkoutError.textContent = "We couldn't prepare your payment. Please try again later";
+          return;
+        }
+        // Redirecting the page to the paystack page
+        window.location.href = payDataUrl.href;
+        // Catching any error the server throws
+      } catch (error) {
+        console.error('Error preparing payment:', error);
+        checkoutError.textContent =
+          'Something went wrong while preparing your payment. Please try again later.';
+      }
+    }
+  });
 
-// ADDING AN EVENT LISTENER TO THE CUSTOMER NAME, TELEPHONE AND ADDRESS INPUTS TO CLEAR THE ERROR MESSAGE WHEN THE USER STARTS TYPING
-name.addEventListener('input', () => {
-  nameError.textContent = '';
-  clearInputError(name);
-});
+  // ADDING AN EVENT LISTENER TO THE CUSTOMER NAME, TELEPHONE AND ADDRESS INPUTS TO CLEAR THE ERROR MESSAGE WHEN THE USER STARTS TYPING
+  name.addEventListener('input', () => {
+    nameError.textContent = '';
+    clearInputError(name);
+  });
 
-tel.addEventListener('input', () => {
-  telError.textContent = '';
-  clearInputError(tel);
-});
+  tel.addEventListener('input', () => {
+    telError.textContent = '';
+    clearInputError(tel);
+  });
 
-address.addEventListener('input', () => {
-  addressError.textContent = '';
-  clearInputError(address);
-});
+  address.addEventListener('input', () => {
+    addressError.textContent = '';
+    clearInputError(address);
+  });
 
-email.addEventListener('input', () => {
-  emailError.textContent = '';
-  clearInputError(email);
-});
+  email.addEventListener('input', () => {
+    emailError.textContent = '';
+    clearInputError(email);
+  });
+}
 
 let formData;
 let sendFormData;
 const contactFormSection = document.querySelector('.contactFormSection');
 const formFeedBack = document.querySelector('.formFeedBack');
 const sendMessageBtn = document.querySelector('.sendMessageBtn');
-contactFormSection.addEventListener('submit', async (event) => {
-  event.preventDefault();
-  sendMessageBtn.disabled = true;
-  formFeedBack.classList.remove('success', 'error');
-  formFeedBack.textContent = '';
-  try {
-    formData = new FormData(contactFormSection);
-    sendFormData = await fetch('/', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/x-www-form-urlencoded',
-      },
-      body: new URLSearchParams(formData).toString(),
-    });
-    if (sendFormData.ok) {
-      formFeedBack.classList.add('success');
+if (contactFormSection) {
+  contactFormSection.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    sendMessageBtn.disabled = true;
+    formFeedBack.classList.remove('success', 'formError');
+    formFeedBack.textContent = '';
+    try {
+      formData = new FormData(contactFormSection);
+      sendFormData = await fetch('/', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded',
+        },
+        body: new URLSearchParams(formData).toString(),
+      });
+      if (sendFormData.ok) {
+        formFeedBack.classList.add('success');
+        formFeedBack.textContent =
+          "Thank you! Your message has been successfully sent. We'll get back to you soon.";
+        contactFormSection.reset();
+      } else {
+        formFeedBack.classList.add('formError');
+        formFeedBack.textContent = "Sorry, we couldn't send your message. Please try again later.";
+      }
+    } catch (error) {
+      formFeedBack.classList.remove('success', 'formError');
+      formFeedBack.classList.add('formError');
       formFeedBack.textContent =
-        "Thank you! Your message has been successfully sent. We'll get back to you soon.";
-      contactFormSection.reset();
-    } else {
-      formFeedBack.classList.add('error');
-      formFeedBack.textContent = "Sorry, we couldn't send your message. Please try again later.";
+        "Due to a connection failure, we couldn't send your message. Please try again later.";
+    } finally {
+      sendMessageBtn.disabled = false;
     }
-  } catch (error) {
-    formFeedBack.classList.remove('success', 'error');
-    formFeedBack.classList.add('error');
-    formFeedBack.textContent =
-      "Due to a connection failure, we couldn't send your message. Please try again later.";
-  } finally {
-    sendMessageBtn.disabled = false;
-  }
-});
+  });
+}

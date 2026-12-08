@@ -1598,7 +1598,7 @@ textarea:focus {
   border: 1px solid var(--success-color);
 }
 
-.error {
+.formError {
   display: block;
   background-color: var(--error-color);
   color: var(--white-color);
