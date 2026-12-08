@@ -1066,6 +1066,7 @@ customerForm.addEventListener('submit', async (submission) => {
         };
       }),
     };
+    console.log('ADDRESS BEING SUBMITTED:', JSON.stringify(addressValue));
     console.log(orderData.items);
     console.log(typeof orderData.items[0].productId);
     // Creating a variable to store the data fetched for the order data of the customer
