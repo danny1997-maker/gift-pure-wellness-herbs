@@ -311,20 +311,7 @@ export default async (req) => {
     );
   }
 
-  const trustedAmount = orderResult[0].total_amount;
-  if (!Number.isSafeInteger(paystackData.data.amount) || paystackData.data.amount <= 0) {
-    return new Response(
-      JSON.stringify({
-        message: 'Unable to verify payment at this time. Please try again later',
-      }),
-      {
-        status: 502,
-        headers: {
-          'Content-Type': 'application/json',
-        },
-      }
-    );
-  }
+  const trustedAmount = Number(orderResult[0].total_amount);
   if (!Number.isSafeInteger(trustedAmount) || trustedAmount <= 0) {
     return new Response(
       JSON.stringify({
@@ -338,6 +325,20 @@ export default async (req) => {
       }
     );
   }
+  if (!Number.isSafeInteger(paystackData.data.amount) || paystackData.data.amount <= 0) {
+    return new Response(
+      JSON.stringify({
+        message: 'Unable to verify payment at this time. Please try again later',
+      }),
+      {
+        status: 502,
+        headers: {
+          'Content-Type': 'application/json',
+        },
+      }
+    );
+  }
+
   if (paystackData.data.amount !== trustedAmount) {
     return new Response(
       JSON.stringify({
@@ -351,6 +352,7 @@ export default async (req) => {
       }
     );
   }
+
   if (typeof paystackData.data.status !== 'string' || paystackData.data.status.trim() === '') {
     return new Response(
       JSON.stringify({
@@ -385,6 +387,33 @@ export default async (req) => {
     });
   }
   if (paystackData?.data?.status === 'failed') {
+    let failedAttempt;
+    try {
+      failedAttempt = await dataBase.sql`
+       UPDATE payment_attempts
+        SET
+         status = 'failed',
+         updated_at = NOW()
+        WHERE order_id = ${orderResult[0].id}
+        AND reference = ${paystackData.data.reference}
+        RETURNING id`;
+      if (failedAttempt.length !== 1) {
+        throw new Error('FAILED PAYMENT ATTEMPT UPDATE DID NOT MATCH ONE RECORD');
+      }
+    } catch (error) {
+      console.error('FAILED PAYMENT ATTEMPT UPDATE ERROR:', error);
+      return new Response(
+        JSON.stringify({
+          message: 'An error occurred while updating the payment attempt. Please try again later.',
+        }),
+        {
+          status: 500,
+          headers: {
+            'Content-Type': 'application/json',
+          },
+        }
+      );
+    }
     return new Response(JSON.stringify(paymentFailed), {
       status: 400,
       headers: {
@@ -392,6 +421,7 @@ export default async (req) => {
       },
     });
   }
+
   if (paystackData.data.status !== 'success') {
     return new Response(
       JSON.stringify({
@@ -404,17 +434,6 @@ export default async (req) => {
         },
       }
     );
-  }
-  if (
-    orderResult[0].payment_status === 'success' &&
-    orderResult[0].reference === paystackData.data.reference
-  ) {
-    return new Response(JSON.stringify(paymentSuccessful), {
-      status: 200,
-      headers: {
-        'Content-Type': 'application/json',
-      },
-    });
   }
   let updateResult;
   try {
@@ -444,6 +463,12 @@ export default async (req) => {
       }
     );
   }
+
+  let orderConfirmation = false;
+  if (updateResult.length > 0) {
+    orderConfirmation = true;
+  }
+
   if (updateResult.length === 0) {
     let currentOrder;
     try {
@@ -465,6 +490,7 @@ export default async (req) => {
         }
       );
     }
+
     if (currentOrder.length === 0) {
       return new Response(
         JSON.stringify({
@@ -483,17 +509,56 @@ export default async (req) => {
       currentOrder[0].payment_status === 'success' &&
       currentOrder[0].reference === paystackData.data.reference
     ) {
-      return new Response(JSON.stringify(paymentSuccessful), {
-        status: 200,
-        headers: {
-          'Content-Type': 'application/json',
-        },
-      });
+      orderConfirmation = true;
+    } else {
+      return new Response(
+        JSON.stringify({
+          message:
+            'Your payment was received, but we could not confirm the order update. Please contact support.',
+        }),
+        {
+          status: 503,
+          headers: {
+            'Content-Type': 'application/json',
+          },
+        }
+      );
     }
+  }
+  if (!orderConfirmation) {
     return new Response(
       JSON.stringify({
         message:
-          'Your payment was received, but we could not confirm the order update. Please contact support.',
+          'Your payment was received, but we could not confirm your order. Please contact support.',
+      }),
+      {
+        status: 503,
+        headers: {
+          'Content-Type': 'application/json',
+        },
+      }
+    );
+  }
+
+  let paymentAttemptUpdate;
+  try {
+    paymentAttemptUpdate = await dataBase.sql`
+        UPDATE payment_attempts
+         SET
+          status = 'success',
+          updated_at = NOW()
+         WHERE order_id = ${orderResult[0].id}
+         AND reference = ${paystackData.data.reference}
+         RETURNING id`;
+    if (paymentAttemptUpdate.length !== 1) {
+      throw new Error('PAYMENT ATTEMPT UPDATE DID NOT MATCH ONE RECORD');
+    }
+  } catch (error) {
+    console.error('PAYMENT ATTEMPT UPDATE ERROR:', error);
+    return new Response(
+      JSON.stringify({
+        message:
+          'Payment attempt was confirmed, but we could not update the payment record. Please contact support.',
       }),
       {
         status: 503,

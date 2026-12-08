@@ -330,6 +330,21 @@ export default async (req) => {
     );
   }
 
+  if (!Number.isSafeInteger(finalProduct) || finalProduct <= 0) {
+    return new Response(
+      JSON.stringify({
+        message: "We couldn't calculate your order total. Please try again.",
+        code: 'PRE_INIT_FAILED',
+      }),
+      {
+        status: 500,
+        headers: {
+          'Content-Type': 'application/json',
+        },
+      }
+    );
+  }
+
   let orderId;
   let paystackData;
   let paystackResponse;
@@ -339,6 +354,20 @@ export default async (req) => {
   let paymentAttemptId;
   // Creating a variable and storing inside it the trusted amount
   const totalAmount = finalProduct * 100;
+  if (!Number.isSafeInteger(totalAmount) || totalAmount <= 0) {
+    return new Response(
+      JSON.stringify({
+        message: "We couldn't calculate your order total. Please try again.",
+        code: 'PRE_INIT_FAILED',
+      }),
+      {
+        status: 500,
+        headers: {
+          'Content-Type': 'application/json',
+        },
+      }
+    );
+  }
   const paymentStatus = 'pending';
   const orderStatus = 'pending';
   // Using try and catch to store the customer information, payment status, order status and logging any error
@@ -444,7 +473,7 @@ export default async (req) => {
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        email: orderData.customerInformation.email,
+        email: customerEmail,
         amount: String(totalAmount),
         callback_url: `${process.env.URL || 'http://localhost:8888'}/payment-callback.html`,
         metadata: {
@@ -718,7 +747,7 @@ export default async (req) => {
         }
       );
     }
-    
+
     if (!paystackMessage || typeof paystackMessage !== 'string' || !paystackMessage.trim()) {
       try {
         fallbackMessageClient = await dataBase.pool.connect();
@@ -805,6 +834,57 @@ export default async (req) => {
       JSON.stringify({
         message: "We couldn't prepare your payment. Please try again later.",
         code: 'PAYMENT_INIT_FAILED',
+      }),
+      {
+        status: 502,
+        headers: {
+          'Content-Type': 'application/json',
+        },
+      }
+    );
+  }
+
+  let unknownClient;
+  let unknownUpdate;
+  if (typeof paystackData.status !== 'boolean') {
+    try {
+      unknownClient = await dataBase.pool.connect();
+      unknownUpdate = await unknownClient.query(
+        `UPDATE payment_attempts
+            SET
+            initialization_status = 'unknown',
+            failure_reason = 'Paystack returned an unexpected status value.',
+            updated_at = NOW()
+            WHERE id = $1`,
+        [paymentAttemptId]
+      );
+      if (unknownUpdate.rowCount !== 1) {
+        throw new Error('Failed to update paystack data');
+      }
+    } catch (error) {
+      console.error('FAILED TO RECORD UNKNOWN INITIALIZATION STATUS:', error);
+      return new Response(
+        JSON.stringify({
+          message: "We couldn't prepare your payment. Please try again later.",
+          code: 'PAYMENT_INIT_UNKNOWN',
+        }),
+        {
+          status: 502,
+          headers: {
+            'Content-Type': 'application/json',
+          },
+        }
+      );
+    } finally {
+      if (unknownClient) {
+        unknownClient.release();
+      }
+    }
+
+    return new Response(
+      JSON.stringify({
+        message: "We couldn't prepare your payment. Please try again later.",
+        code: 'PAYMENT_INIT_UNKNOWN',
       }),
       {
         status: 502,
@@ -950,20 +1030,19 @@ export default async (req) => {
           successfulResponseClient.release();
         }
       }
+      return new Response(
+        JSON.stringify({
+          message: "We couldn't prepare your payment. Please try again later.",
+          code: 'PAYMENT_INIT_UNKNOWN',
+        }),
+        {
+          status: 502,
+          headers: {
+            'Content-Type': 'application/json',
+          },
+        }
+      );
     }
-
-    return new Response(
-      JSON.stringify({
-        message: "We couldn't prepare your payment. Please try again later.",
-        code: 'PAYMENT_INIT_UNKNOWN',
-      }),
-      {
-        status: 502,
-        headers: {
-          'Content-Type': 'application/json',
-        },
-      }
-    );
   }
 
   let invalidReferenceClient;
@@ -1130,7 +1209,12 @@ export default async (req) => {
 
   let checkoutUrlClient;
   let updateCheckoutUrl;
-  if (checkoutUrl.protocol !== 'https:' || checkoutUrl.hostname !== 'checkout.paystack.com') {
+  if (
+    checkoutUrl.protocol !== 'https:' ||
+    checkoutUrl.hostname !== 'checkout.paystack.com' ||
+    checkoutUrl.username ||
+    checkoutUrl.password
+  ) {
     try {
       checkoutUrlClient = await dataBase.pool.connect();
       updateCheckoutUrl = await checkoutUrlClient.query(
@@ -1213,14 +1297,23 @@ export default async (req) => {
           id,
           reference,
           authorization_url,
-          initialization_status
+          initialization_status,
+          amount
           FROM payment_attempts
-          WHERE id = $1`,
-          [paymentAttemptId]
+          WHERE id = $1
+          AND amount = $2`,
+          [paymentAttemptId, totalAmount]
         );
+
         if (existingPaymentAttempt.rows.length === 0) {
-          throw new Error('Payment attempt not found');
+          throw new Error('Payment attempt not found or amount mismatch');
         }
+
+        const recoveredAmount = Number(existingPaymentAttempt.rows[0].amount);
+        if (!Number.isSafeInteger(recoveredAmount) || recoveredAmount !== totalAmount) {
+          throw new Error('Payment attempt amount mismatch');
+        }
+
         if (
           existingPaymentAttempt.rows[0].reference !== paystackReference ||
           existingPaymentAttempt.rows[0].authorization_url !== authorizationUrl ||

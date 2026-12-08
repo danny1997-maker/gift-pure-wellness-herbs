@@ -1,4 +1,6 @@
+import { getDatabase } from '@netlify/database';
 import { createHmac, timingSafeEqual } from 'node:crypto';
+const dataBase = getDatabase();
 export default async (req) => {
   if (req.method !== 'POST') {
     return new Response('Method not allowed', {
@@ -163,12 +165,7 @@ export default async (req) => {
       status: 503,
     });
   }
-  if (status === 'failed') {
-    return new Response('Transaction failed', {
-      status: 200,
-    });
-  }
-  if (status !== 'success') {
+  if (status !== 'success' && status !== 'failed') {
     return new Response('Transaction was not successful', {
       status: 503,
     });
@@ -219,71 +216,152 @@ export default async (req) => {
       status: 400,
     });
   }
-  if (
-    orderResult[0].payment_status === 'success' &&
-    orderResult[0].reference === normalizedReference
-  ) {
-    return new Response('Payment successful', {
+
+  if (status === 'failed') {
+    if (orderResult[0].payment_status === 'success') {
+      return new Response('Payment already confirmed', {
+        status: 200,
+      });
+    }
+    try {
+      const failedAttempt = await dataBase.sql`
+      UPDATE payment_attempts
+       SET
+        status = 'failed',
+        updated_at = NOW()
+       WHERE order_id = ${orderId}
+       AND reference = ${normalizedReference}
+       AND NOT EXISTS(
+         SELECT 1
+         FROM orders
+         WHERE orders.id = payment_attempts.order_id
+         AND orders.payment_status = 'success')
+       RETURNING id`;
+      if (failedAttempt.length !== 1) {
+        let currentOrder;
+        try {
+          currentOrder = await dataBase.sql`
+            SELECT id, payment_status
+            FROM orders
+            WHERE orders.id = ${orderId}`;
+          if (currentOrder.length === 0) {
+            return new Response('Order not found', {
+              status: 404,
+            });
+          }
+          if (currentOrder[0].payment_status !== 'success') {
+            return new Response('Payment attempt unknown', {
+              status: 409,
+            });
+          }
+          if (currentOrder[0].payment_status === 'success') {
+            return new Response('Payment already made', {
+              status: 200,
+            });
+          }
+        } catch (error) {
+          console.error('DATABASE SELECT ERROR:', error);
+          return new Response('Payment processing is temporarily unavailable', {
+            status: 503,
+          });
+        }
+      }
+    } catch (error) {
+      console.error('FAILED PAYMENT ATTEMPT UPDATE ERROR:', error);
+      return new Response('Payment status could not be updated.', {
+        status: 503,
+      });
+    }
+    return new Response('Transaction failed.', {
       status: 200,
     });
   }
+
   if (orderResult[0].reference && orderResult[0].reference !== normalizedReference) {
     return new Response('Transaction reference conflict', {
       status: 409,
     });
   }
+
+  let client;
+  let transactionStarted = false;
   let updateResult;
+  let currentOrderResult;
+  let paymentAttemptUpdate;
+
   try {
-    updateResult = await dataBase.sql`
-    UPDATE orders
-    SET 
-     reference = ${normalizedReference},
-     payment_status = 'success'
-    WHERE id = ${orderId} 
-    AND (
-    reference IS NULL
-    OR reference = ${normalizedReference}
-    )
-    RETURNING id, reference, payment_status;`;
+    client = await dataBase.pool.connect();
+    await client.query('BEGIN');
+    transactionStarted = true;
+    updateResult = await client.query(
+      `UPDATE orders
+        SET
+         reference = $1,
+         payment_status = 'success'
+        WHERE id = $2
+        AND (
+         reference IS NULL
+         OR reference = $3
+        )
+        RETURNING id, reference, payment_status;
+        `,
+      [normalizedReference, orderId, normalizedReference]
+    );
+    if (updateResult.rows.length === 0) {
+      currentOrderResult = await client.query(
+        `SELECT id, reference, payment_status
+            FROM orders
+             WHERE id = $1`,
+        [orderId]
+      );
+
+      if (currentOrderResult.rows.length === 0) {
+        throw new Error('ORDER NOT FOUND AFTER UPDATE FAILED');
+      }
+      
+      if (
+        currentOrderResult.rows[0].payment_status !== 'success' ||
+        currentOrderResult.rows[0].reference !== normalizedReference
+      ) {
+        throw new Error('ORDER FOUND BUT PAYMENT COULD NOT BE PROCESSED');
+      }
+    }
+
+    paymentAttemptUpdate = await client.query(
+      `UPDATE payment_attempts
+            SET
+             status = 'success',
+             updated_at = NOW()
+             WHERE order_id = $1
+             AND reference = $2
+            RETURNING id`,
+      [orderId, normalizedReference]
+    );
+
+    if (paymentAttemptUpdate.rows.length !== 1) {
+      throw new Error('PAYMENT ATTEMPT UPDATE DID NOT MATCH ONE RECORD');
+    }
+
+    await client.query('COMMIT');
+    transactionStarted = false;
   } catch (error) {
-    console.error('DATABASE UPDATE ERROR:', error);
-    return new Response('Payment processing temporarily unavailable', {
+    if (transactionStarted) {
+      try {
+        await client.query('ROLLBACK');
+      } catch (rollbackError) {
+        console.error('ROLLBACK ERROR:', rollbackError);
+      }
+    }
+    console.error('PAYMENT TRANSACTION ERROR:', error);
+    return new Response('Payment processing is temporarily unavailable', {
       status: 503,
     });
+  } finally {
+    if (client) {
+      client.release();
+    }
   }
-  let currentOrderResult;
-  if (updateResult.length === 0) {
-    try {
-      currentOrderResult = await dataBase.sql`
-     SELECT id, reference, payment_status
-     FROM orders
-     WHERE id = ${orderId}`;
-    } catch (error) {
-      console.error('DATABASE SELECT ERROR:', error);
-      return new Response('Payment processing is temporarily unavailable.', {
-        status: 503,
-      });
-    }
 
-    if (currentOrderResult.length === 0) {
-      return new Response('Order not found', {
-        status: 404,
-      });
-    }
-
-    if (
-      currentOrderResult[0].payment_status === 'success' &&
-      currentOrderResult[0].reference === normalizedReference
-    ) {
-      return new Response('Payment successful', {
-        status: 200,
-      });
-    }
-
-    return new Response('Invalid order state', {
-      status: 409,
-    });
-  }
   return new Response('Payment successful', {
     status: 200,
   });
