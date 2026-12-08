@@ -467,7 +467,7 @@
 
 @media (max-width: 768px) {
   html {
-    font-size: 55%;
+    font-size: 50%;
   }
 
   /* HEADER SECTION */
@@ -931,7 +931,7 @@
 
 @media (max-width: 696px) {
   html {
-    font-size: 53%;
+    font-size: 50%;
   }
 
   /* HERO SECTION */
@@ -1082,7 +1082,7 @@
 
 @media (max-width: 576px) {
   html {
-    font-size: 50%;
+    font-size: 48%;
   }
 
   /* HERO SECTION */
@@ -1318,7 +1318,7 @@
 
 @media (max-width: 480px) {
   html {
-    font-size: 47.5%;
+    font-size: 45%;
   }
 
   /* HERO SECTION */
