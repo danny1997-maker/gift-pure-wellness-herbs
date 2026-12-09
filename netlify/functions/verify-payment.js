@@ -381,7 +381,7 @@ export default async (req) => {
     reference,
     status: paystackData.data.status,
   };
-  if (paystackData.data.status === 'pending') {
+  if (paystackData.data.status === 'pending' || paystackData.data.status === 'ongoing') {
     return new Response(JSON.stringify(paymentNotConfirmed), {
       status: 202,
       headers: {
