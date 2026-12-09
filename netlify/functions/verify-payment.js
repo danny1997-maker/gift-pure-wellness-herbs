@@ -118,6 +118,7 @@ export default async (req) => {
     );
   }
 
+  console.log('PAYSTACK VERIFY HTTP STATUS:', paystackResponse.status);
   if (paystackResponse.ok === false) {
     return new Response(
       JSON.stringify({
@@ -132,6 +133,8 @@ export default async (req) => {
       }
     );
   }
+
+  console.log('PAYSTACK TRANSACTION STATUS:', paystackData?.data?.status);
   let paystackData;
   try {
     paystackData = await paystackResponse.json();
