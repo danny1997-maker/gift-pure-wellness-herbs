@@ -425,6 +425,47 @@ export default async (req) => {
     });
   }
 
+  if (paystackData.data.status === 'abandoned') {
+    let abandonedAttempt;
+    try {
+      abandonedAttempt = await dataBase.sql`
+       UPDATE payment_attempts
+        SET
+         status = 'unknown',
+         updated_at = NOW()
+        WHERE order_id = ${orderResult[0].id}
+        AND reference = ${paystackData.data.reference}
+        RETURNING id`;
+      if (abandonedAttempt.length !== 1) {
+        throw new Error('ABANDONED PAYMENT ATTEMPT UPDATE DID NOT MATCH ONE RECORD');
+      }
+    } catch (error) {
+      console.error('ABANDONED PAYMENT ATTEMPT ERROR:', error);
+      return new Response(
+        JSON.stringify({
+          message: "We couldn't update your payment record. Please contact support.",
+        }),
+        {
+          status: 500,
+          headers: {
+            'Content-Type': 'application/json',
+          },
+        }
+      );
+    }
+    return new Response(
+      JSON.stringify({
+        message: "Your payment was abandoned and couldn't be completed. You can try again later.",
+      }),
+      {
+        status: 400,
+        headers: {
+          'Content-Type': 'application/json',
+        },
+      }
+    );
+  }
+
   if (paystackData.data.status !== 'success') {
     return new Response(
       JSON.stringify({
