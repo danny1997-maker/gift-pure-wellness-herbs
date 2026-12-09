@@ -134,10 +134,10 @@ export default async (req) => {
     );
   }
 
-  console.log('PAYSTACK TRANSACTION STATUS:', paystackData?.data?.status);
   let paystackData;
   try {
     paystackData = await paystackResponse.json();
+    console.log('PAYSTACK TRANSACTION STATUS:', paystackData?.data?.status);
   } catch (error) {
     return new Response(
       JSON.stringify({
