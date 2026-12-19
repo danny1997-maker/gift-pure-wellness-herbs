@@ -318,7 +318,7 @@ export default async (req) => {
       if (currentOrderResult.rows.length === 0) {
         throw new Error('ORDER NOT FOUND AFTER UPDATE FAILED');
       }
-      
+
       if (
         currentOrderResult.rows[0].payment_status !== 'success' ||
         currentOrderResult.rows[0].reference !== normalizedReference
@@ -342,12 +342,25 @@ export default async (req) => {
       throw new Error('PAYMENT ATTEMPT UPDATE DID NOT MATCH ONE RECORD');
     }
 
+    const paymentAttemptId = paymentAttemptUpdate.rows[0].id;
+    await client.query(
+      `INSERT INTO notification_attempts(
+        payment_attempt_id,
+        attempt_number
+      )
+      VALUES($1, 1)
+      ON CONFLICT(payment_attempt_id, attempt_number)
+      DO NOTHING`,
+      [paymentAttemptId]
+    );
+
     await client.query('COMMIT');
     transactionStarted = false;
   } catch (error) {
     if (transactionStarted) {
       try {
         await client.query('ROLLBACK');
+        transactionStarted = false;
       } catch (rollbackError) {
         console.error('ROLLBACK ERROR:', rollbackError);
       }

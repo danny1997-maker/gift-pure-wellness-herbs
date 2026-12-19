@@ -242,7 +242,15 @@ export default async (req) => {
   let orderResult;
   try {
     orderResult = await dataBase.sql`
-     SELECT total_amount, reference, payment_status, id
+     SELECT
+      total_amount,
+      reference,
+      payment_status,
+      id,
+      customer_name,
+      email,
+      phone,
+      delivery_address
      FROM orders
      WHERE id = ${id}`;
   } catch (error) {
@@ -493,6 +501,17 @@ export default async (req) => {
      )
      RETURNING id, reference, payment_status
      ;`;
+    if (updateResult.length !== 1) {
+      return new Response(
+        JSON.stringify({
+          message: 'Payment received, but order confirmation needs attention.',
+        }),
+        {
+          status: 503,
+          headers: { 'Content-Type': 'application/json' },
+        }
+      );
+    }
   } catch (error) {
     return new Response(
       JSON.stringify({
@@ -585,19 +604,47 @@ export default async (req) => {
   }
 
   let paymentAttemptUpdate;
+  let client;
+  let transactionStarted = false;
   try {
-    paymentAttemptUpdate = await dataBase.sql`
-        UPDATE payment_attempts
+    client = await dataBase.pool.connect();
+    await client.query('BEGIN');
+    transactionStarted = true;
+    paymentAttemptUpdate = await client.query(
+      `UPDATE payment_attempts
          SET
           status = 'success',
           updated_at = NOW()
-         WHERE order_id = ${orderResult[0].id}
-         AND reference = ${paystackData.data.reference}
-         RETURNING id`;
-    if (paymentAttemptUpdate.length !== 1) {
+         WHERE order_id = $1
+         AND reference = $2
+         RETURNING id`,
+      [orderResult[0].id, paystackData.data.reference]
+    );
+    if (paymentAttemptUpdate.rows.length !== 1) {
       throw new Error('PAYMENT ATTEMPT UPDATE DID NOT MATCH ONE RECORD');
     }
+    const paymentAttemptId = paymentAttemptUpdate.rows[0].id;
+    await client.query(
+      `INSERT INTO notification_attempts(
+        payment_attempt_id,
+        attempt_number
+      )
+      VALUES($1, 1)
+      ON CONFLICT(payment_attempt_id, attempt_number)
+      DO NOTHING`,
+      [paymentAttemptId]
+    );
+    await client.query('COMMIT');
+    transactionStarted = false;
   } catch (error) {
+    try {
+      if (transactionStarted) {
+        await client.query('ROLLBACK');
+        transactionStarted = false;
+      }
+    } catch (rollbackError) {
+      console.error('NOTIFICATION ATTEMPT ROLLBACK ERROR:', rollbackError);
+    }
     console.error('PAYMENT ATTEMPT UPDATE ERROR:', error);
     return new Response(
       JSON.stringify({
@@ -611,7 +658,10 @@ export default async (req) => {
         },
       }
     );
+  } finally {
+    client?.release();
   }
+
   return new Response(JSON.stringify(paymentSuccessful), {
     status: 200,
     headers: {
