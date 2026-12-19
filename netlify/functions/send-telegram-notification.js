@@ -43,10 +43,10 @@ export default async (req) => {
       });
     }
     for (const attempt of notificationAttempts) {
-      let client;
+      let claimClient;
       try {
-        client = await dataBase.pool.connect();
-        claimedAttempts = await client.query(
+        claimClient = await dataBase.pool.connect();
+        claimedAttempts = await claimClient.query(
           `UPDATE notification_attempts
           SET
            status = 'sending',
@@ -66,16 +66,15 @@ export default async (req) => {
         console.error('NOTIFICATION ATTEMPT UPDATE ERROR:', error);
         continue;
       } finally {
-        if (client) {
-          client?.release();
-          client = null;
+        if (claimClient) {
+          claimClient.release();
+          claimClient = null;
         }
       }
       let heartBeatInterval;
       heartBeatInterval = setInterval(
         async () => {
           let heartbeatClient;
-
           try {
             heartbeatClient = await dataBase.pool.connect();
 
@@ -97,9 +96,10 @@ export default async (req) => {
       );
       try {
         let telegramMessage;
+        let orderClient;
         try {
-          client = await dataBase.pool.connect();
-          const orderDetails = await client.query(
+          orderClient = await dataBase.pool.connect();
+          const orderDetails = await orderClient.query(
             `SELECT
              orders.customer_name,
              orders.email,
@@ -225,8 +225,8 @@ export default async (req) => {
           }
           continue;
         } finally {
-          if (client) {
-            client?.release();
+          if (orderClient) {
+            orderClient.release();
           }
         }
 
@@ -371,13 +371,13 @@ export default async (req) => {
           continue;
         }
 
-        let client;
+        let successClient;
         let transactionStarted = false;
         try {
-          client = await dataBase.pool.connect();
-          await client.query('BEGIN');
+          successClient = await dataBase.pool.connect();
+          await successClient.query('BEGIN');
           transactionStarted = true;
-          const notificationUpdate = await client.query(
+          const notificationUpdate = await successClient.query(
             `UPDATE notification_attempts
             SET
               status = 'sent',
@@ -391,7 +391,7 @@ export default async (req) => {
           if (notificationUpdate.rowCount !== 1) {
             throw new Error('NOTIFICATION UPDATE DID NOT MATCH A RECORD');
           }
-          const notificationStatusUpdate = await client.query(
+          const notificationStatusUpdate = await successClient.query(
             `UPDATE payment_attempts
             SET
               notification_status = 'sent',
@@ -404,12 +404,12 @@ export default async (req) => {
           if (notificationStatusUpdate.rowCount !== 1) {
             throw new Error('NOTIFICATION STATUS UPDATE DID NOT MATCH A RECORD');
           }
-          await client.query('COMMIT');
+          await successClient.query('COMMIT');
           transactionStarted = false;
         } catch (error) {
           try {
             if (transactionStarted) {
-              await client.query('ROLLBACK');
+              await successClient.query('ROLLBACK');
               transactionStarted = false;
             }
           } catch (rollbackError) {
@@ -417,16 +417,16 @@ export default async (req) => {
           }
           console.error('NOTIFICATION TRANSACTION ERROR:', error);
         } finally {
-          client?.release();
+          successClient?.release();
         }
       } catch (updateError) {
-        let client;
+        let errorClient;
         let transactionStarted = false;
         try {
-          client = await dataBase.pool.connect();
-          await client.query('BEGIN');
+          errorClient = await dataBase.pool.connect();
+          await errorClient.query('BEGIN');
           transactionStarted = true;
-          const notificationUpdate = await client.query(
+          const notificationUpdate = await errorClient.query(
             `UPDATE notification_attempts
               SET
                status = 'unknown',
@@ -439,7 +439,7 @@ export default async (req) => {
           if (notificationUpdate.rowCount !== 1) {
             throw new Error('NOTIFICATION ATTEMPT UPDATE FAILED');
           }
-          const paymentStatusUpdate = await client.query(
+          const paymentStatusUpdate = await errorClient.query(
             `UPDATE payment_attempts
                SET
                 notification_status = 'unknown',
@@ -451,20 +451,20 @@ export default async (req) => {
           if (paymentStatusUpdate.rowCount !== 1) {
             throw new Error('PAYMENT NOTIFICATION STATUS UPDATE FAILED');
           }
-          await client.query('COMMIT');
+          await errorClient.query('COMMIT');
           transactionStarted = false;
         } catch (error) {
           console.error('NOTIFIFCATION FAILURE UPDATE ERROR:', error);
           try {
             if (transactionStarted) {
-              await client.query('ROLLBACK');
+              await errorClient.query('ROLLBACK');
               transactionStarted = false;
             }
           } catch (rollbackError) {
             console.error('NOTIFICATION ATTEMPT UPDATE DID NOT MATCH A RECORD:', rollbackError);
           }
         } finally {
-          client?.release();
+          errorClient?.release();
         }
       } finally {
         clearInterval(heartBeatInterval);
