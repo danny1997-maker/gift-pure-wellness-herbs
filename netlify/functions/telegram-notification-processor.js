@@ -1,6 +1,7 @@
+// Shared notification processor used by both the immediate worker and recovery schedule.
 import { getDatabase } from '@netlify/database';
 
-export default async (req) => {
+export async function processNotifications() {
   const dataBase = getDatabase();
   let notificationAttempts;
   let claimedAttempts;
@@ -479,8 +480,4 @@ export default async (req) => {
       status: 500,
     });
   }
-};
-
-export const config = {
-  schedule: '* * * * *',
 };

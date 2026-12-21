@@ -662,6 +662,35 @@ export default async (req) => {
     client?.release();
   }
 
+  // Trigger Telegram notification processing after the queue transaction commits.
+  // Notification failure must never reverse or invalidate a confirmed payment.
+  const workerSecret = process.env.TELEGRAM_WORKER_SECRET;
+  if (!workerSecret) {
+    console.error('TELEGRAM_WORKER_SECRET is missing; recovery schedule will process the queued notification.');
+  } else {
+    const workerUrl = new URL('/.netlify/functions/telegram-worker', req.url);
+    const workerAbortController = new AbortController();
+    const workerTimeout = setTimeout(() => workerAbortController.abort(), 8000);
+
+    try {
+      const workerResponse = await fetch(workerUrl, {
+        method: 'POST',
+        headers: {
+          'x-gpwh-worker-secret': workerSecret,
+        },
+        signal: workerAbortController.signal,
+      });
+
+      if (!workerResponse.ok) {
+        console.error('TELEGRAM WORKER TRIGGER RETURNED STATUS:', workerResponse.status);
+      }
+    } catch (error) {
+      console.error('TELEGRAM WORKER TRIGGER FAILED; recovery schedule will process the queued notification:', error);
+    } finally {
+      clearTimeout(workerTimeout);
+    }
+  }
+
   return new Response(JSON.stringify(paymentSuccessful), {
     status: 200,
     headers: {

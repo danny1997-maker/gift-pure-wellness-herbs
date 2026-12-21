@@ -3,6 +3,9 @@
 .header {
   background-color: var(--ui-color);
   padding: var(--spacing-2) var(--spacing-4);
+  position: sticky;
+  top: 0;
+  z-index: 1000;
 }
 
 .headerContainer {

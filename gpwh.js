@@ -1,43 +1,55 @@
-// HAMBURGER ICON AND NAVLINKS
+// GPWH FRONTEND
+// Shared browser-side logic for navigation, product browsing, cart, checkout and contact forms.
+
+// MOBILE NAVIGATION
 const hamburgerIcon = document.querySelector('.hamburgerIcon');
 const navLinks = document.querySelector('.navLinks');
+// Shared search field (not present on every page).
+const searchInput = document.querySelector('.searchInput');
 
-hamburgerIcon.addEventListener('click', () => {
-  hamburgerIcon.classList.toggle('active');
-  navLinks.classList.toggle('active');
-  // GETTING THE ARIA-EXPANDED ATTRIBUTE
-  const isExpanded = hamburgerIcon.getAttribute('aria-expanded') === 'true';
-  // CHANGING THE ARIA-EXPANDED ATTRIBUTE
-  const newState = !isExpanded;
-  // SETTING THE NEW ARIA-EXPANDED ATTRIBUTE
-  hamburgerIcon.setAttribute('aria-expanded', newState);
-  // CONDITIONING THE ARIA-LABEL
-  const newLabel = newState === true ? 'Close Navigation Menu' : 'Open Navigation Menu';
-  // SETTING THE NEW ARIA-LABEL ATTRIBUTE
-  hamburgerIcon.setAttribute('aria-label', newLabel);
-});
+if (hamburgerIcon && navLinks) {
+  hamburgerIcon.addEventListener('click', () => {
+    hamburgerIcon.classList.toggle('active');
+    navLinks.classList.toggle('active');
 
-// SHOP PAGE JAVASCRIPT
+    // Keep screen-reader state in sync with the menu's visible state.
+    const isExpanded = hamburgerIcon.getAttribute('aria-expanded') === 'true';
+    const newState = !isExpanded;
+    hamburgerIcon.setAttribute('aria-expanded', String(newState));
+    hamburgerIcon.setAttribute(
+      'aria-label',
+      newState ? 'Close Navigation Menu' : 'Open Navigation Menu'
+    );
+  });
+}
+
+// PRODUCT CATEGORY FILTERING
 const categoryBtn = document.querySelectorAll('.categoryBtn');
 
 categoryBtn.forEach((btn) => {
   btn.addEventListener('click', () => {
     const activeBtn = document.querySelector('.categoryBtn.active');
-    activeBtn.classList.remove('active');
+    if (activeBtn) {
+      activeBtn.classList.remove('active');
+    }
     btn.classList.add('active');
     const selectedCategory = btn.dataset.category;
-    const productCards = document.querySelectorAll('.productCard');
-    productCards.forEach((productCard) => {
-      const productCategory = productCard.dataset.category;
-      if (selectedCategory === 'all' || selectedCategory === productCategory) {
-        productCard.style.display = 'flex';
-      } else {
-        productCard.style.display = 'none';
-      }
-    });
+    const filteredProducts =
+      selectedCategory === 'all'
+        ? productData
+        : productData.filter((product) => {
+            return product.category === selectedCategory;
+          });
+    renderProducts(filteredProducts);
+    if (searchInput) {
+      searchInput.value = '';
+    }
+    history.replaceState(null, '', window.location.pathname);
   });
 });
 
+// Product catalogue used by the shop, cart display and checkout summary.
+// The server must still validate product IDs and prices when a payment is created.
 const productData = [
   {
     name: 'Maca Syrup',
@@ -463,17 +475,23 @@ const productData = [
   },
 ];
 
-// GETTING THE PRODUCT CONTAINER FROM THE HTML DOCUMENT USING querySelector
+// SHOP AND CART ELEMENTS
 const productCardContainer = document.querySelector('.productCardContainer');
-// CREATING A VARIABLE FOR THE CART
-const productCart = localStorage.getItem('cart') ? JSON.parse(localStorage.getItem('cart')) : [];
-// CREATING A VARIABLE FOR THE CART CARD CONTAINER
+// Restore the saved cart while safely handling missing or invalid browser storage.
+let productCart = [];
+try {
+  const savedCart = JSON.parse(localStorage.getItem('cart') || '[]');
+  productCart = Array.isArray(savedCart) ? savedCart : [];
+} catch (error) {
+  console.warn('Saved cart data could not be read. Starting with an empty cart.', error);
+}
+// Restore the saved cart while safely handling missing or invalid browser storage. CARD CONTAINER
 const cartCardContainer = document.querySelector('.cartCardContainer');
-// CREATING A VARIABLE FOR ORDER SUMMARY VALUES
+// The three summary values show item count, subtotal and total.
 const orderSummaryValue = document.querySelectorAll('.orderSummaryValue');
-// CREATING A VARIABLE FOR THE CART ICON
+// Restore the saved cart while safely handling missing or invalid browser storage. ICON
 const cartBtn = document.querySelector('.cartBtn');
-// STORING A FUNCTION TO CART TO BECOME VISIBLE
+// Render the cart from the current in-memory data so every change stays consistent.
 const renderCart = () => {
   if (cartCardContainer) {
     // CLEARING THE CART CARD CONTAINER
@@ -483,9 +501,9 @@ const renderCart = () => {
     let totalPrice = 0;
     // RESETTING THE SUMMARY VALUES
     if (productCart.length === 0) {
-      orderSummaryValue[0].textContent = '-';
-      orderSummaryValue[1].textContent = '-';
-      orderSummaryValue[2].textContent = '-';
+      orderSummaryValue.forEach((value) => {
+        value.textContent = '-';
+      });
 
       const emptyCartMessage = document.createElement('div');
       emptyCartMessage.classList.add('emptyCartMessage');
@@ -503,22 +521,24 @@ const renderCart = () => {
       cartCardContainer.append(emptyCartMessage);
     }
     productCart.forEach((individualItem) => {
-      // ADDING THE TOTAL ITEMS AND THE QUANTITTY OF ITEMS TOGETHER
+      // Sum quantities rather than counting distinct product types.
       totalItems += individualItem.quantity;
       // ADDING THE VALUE OF THE TOTAL ITEMS TO THE FIRST ORDER SUMMARY VALUE
-      orderSummaryValue[0].textContent = totalItems;
+      if (orderSummaryValue[0]) orderSummaryValue[0].textContent = totalItems;
       // MULTIPLYING THE PRODUCT PRICE AGAINST THE QUANTITY AND STORING IT IN TOTAL PRICE
       totalPrice += individualItem.product.price * individualItem.quantity;
       // ADDING THE VALUE OF THE TOTAL PRICE TO THE SUBTOTAL PRICE AND FORMATTING IT INTO NGN CURRENCY
-      orderSummaryValue[1].textContent = Intl.NumberFormat('en-NG', {
-        style: 'currency',
-        currency: 'NGN',
-      }).format(totalPrice);
+      if (orderSummaryValue[1])
+        orderSummaryValue[1].textContent = Intl.NumberFormat('en-NG', {
+          style: 'currency',
+          currency: 'NGN',
+        }).format(totalPrice);
       // ADDING THE VALUE OF THE TOTAL PRICE TO THE TOTAL PRICE AND FORMATTING IT INTO NGN CURRENCY
-      orderSummaryValue[2].textContent = Intl.NumberFormat('en-NG', {
-        style: 'currency',
-        currency: 'NGN',
-      }).format(totalPrice);
+      if (orderSummaryValue[2])
+        orderSummaryValue[2].textContent = Intl.NumberFormat('en-NG', {
+          style: 'currency',
+          currency: 'NGN',
+        }).format(totalPrice);
       // CREATING A CONTAINER/CARD FOR THE INDIVIDUAL ITEMS
       const cartCard = document.createElement('div');
       // CREATING A CLASS FOR THE CARD
@@ -638,33 +658,14 @@ const renderCart = () => {
       });
       cartCard.append(cartCardContent);
       cartCardContainer.append(cartCard);
-      console.log(productCart);
-    });
-    const cartButton = document.querySelector('.cartButton');
-    cartButton.addEventListener('click', () => {
-      if (productCart.length === 0) {
-        showCartToast(
-          'Your cart is empty. Please add items to your cart before proceeding to checkout.'
-        );
-      } else {
-        window.location = 'checkout.html';
-      }
     });
   }
 };
 renderCart();
 
-// CREATING A VARAIBLE FOR THE CART ICON
-let totalCart = 0;
-// CREATING A FUNCTION FOR THE CART ICON
+// Keep the header badge in sync with the total quantity of products in the cart.
 const updateCartBadge = () => {
-  // RESET THE CART BADGE FIRST
-  totalCart = 0;
-  // LOOPING THROUGH THE CART ITEM'S QUANTITY
-  productCart.forEach((cartItem) => {
-    // ADDING THE TOTAL CART AND THE CART'S QUANTITY THEN ASSIGNING IT TO THE VARIABLE
-    totalCart += cartItem.quantity;
-  });
+  const totalCart = productCart.reduce((total, cartItem) => total + cartItem.quantity, 0);
   // CREATING A VARIABLE TO CHECK FOR AN EXISTING BADGE
   const existingBadge = document.querySelector('.cartBadge');
   if (totalCart === 0) {
@@ -684,7 +685,7 @@ const updateCartBadge = () => {
     // ADDING A DOM TO THE BADGE TO ACTUALLY DISPLAY THE TOTAL NUMBER IN THE CART
     cartNumber.textContent = totalCart;
     // APPENDING THE BADGE TO THE CART ICON
-    cartBtn.append(cartNumber);
+    if (cartBtn) cartBtn.append(cartNumber);
   }
 };
 updateCartBadge();
@@ -716,14 +717,50 @@ const showCartToast = (updateMessage) => {
   }, 3000);
 };
 
-// GETTING THE SEARCH BUTTON FROM THE DOCUMENT
-const searchBtn = document.querySelector('.searchBtn');
-searchBtn.addEventListener('click', () => {});
+// Handle checkout navigation once; renderCart() can run many times as quantities change.
+const cartButton = document.querySelector('.cartButton');
+if (cartButton) {
+  cartButton.addEventListener('click', () => {
+    if (productCart.length === 0) {
+      showCartToast(
+        'Your cart is empty. Please add items to your cart before proceeding to checkout.'
+      );
+    } else {
+      window.location.href = 'checkout.html';
+    }
+  });
+}
 
-// CREATING A FUNCTION TO RENDER THE PRODUCTS
+const performSearch = () => {
+  if (!searchInput) return;
+  const searchValue = searchInput.value.trim();
+  if (!searchValue) {
+    alert('Please enter a product name to search.');
+    return;
+  }
+  const encodedSearch = encodeURIComponent(searchValue);
+  window.location = 'shop.html?search=' + encodedSearch;
+};
+// Search controls are optional because this script is shared across pages.
+const searchBtn = document.querySelector('.searchBtn');
+if (searchBtn) {
+  searchBtn.addEventListener('click', performSearch);
+}
+
+// Build product cards from data; textContent keeps product text out of HTML parsing.
 const renderProducts = (products) => {
   // CLEARING THE PRODUCT CARD CONTAINER BEFORE RENDERING THE PRODUCTS
+  if (!productCardContainer) return;
   productCardContainer.innerHTML = '';
+
+  if (products.length === 0) {
+    const emptyResults = document.createElement('p');
+    emptyResults.classList.add('noSearchResults');
+    emptyResults.textContent = 'No products found. Please try another search.';
+    productCardContainer.append(emptyResults);
+    return;
+  }
+
   products.forEach((product) => {
     // CREATING A CONTAINER FOR THE PRODUCT CARDS
     const productContainer = document.createElement('div');
@@ -737,6 +774,7 @@ const renderProducts = (products) => {
     productImage.setAttribute('src', product.image);
     // SETTING THE ATTRIBUTTE FOR THE ALTERNATIVE TEXT
     productImage.setAttribute('alt', product.alt);
+    productImage.loading = 'lazy';
     // APPENDING THE IMAGE TO THE PRODUCT CARD
     productContainer.append(productImage);
     // CREATING A CONTAINER FOR THE CONTENT OTHER THAN IMAGE
@@ -765,6 +803,8 @@ const renderProducts = (products) => {
     // STORING THE PRODUCT NAME USING DATASET
     productButton.dataset.name = product.name;
     // ADDING SOME TO THE BUTTON USING TEXTCONTENT
+    productButton.type = 'button';
+    productButton.setAttribute('aria-label', `Add ${product.name} to cart`);
     productButton.textContent = 'ADD TO CART';
     // ADDING A CLASS TO THE BUTTON
     productButton.classList.add('productButton');
@@ -774,30 +814,16 @@ const renderProducts = (products) => {
     productButton.dataset.id = product.id;
     // LISTENING FOR CLICK EVENT ON PRODUCT BUTTON
     productButton.addEventListener('click', () => {
-      // GETTING THE PRODUCT NAME USING DATASET
-      const productName = productButton.dataset.name;
-      // SETTING THE MESSAGE FOR ADD TO CART BUTTON
-      const message = `Hello, I would like to order ${productName}`;
-      // SETTING encodeURIComponent PROPERLY FOR THE URL
-      const encodedMessage = encodeURIComponent(message);
-      // STRUCTURING THE URL
-      const whatsappUrl = `https://wa.me/2348061940981?text=${encodedMessage}`;
-      // SETTING THE LOCATION OF THE URL
-      // window.location = whatsappUrl;
+      const productName = product.name;
       // STORING THE PRODUCT ID FROM PRODUCT DATA
       const productId = productButton.dataset.id;
       // FINDING THE PRODUCT
-      const selectedProduct = productData.find((product) => {
-        if (product.id === productId) {
-          return product;
-        }
-      });
+      const selectedProduct = productData.find((item) => item.id === productId);
+      if (!selectedProduct) return;
       // FINDING THE CART ITEM
-      const existingCartItem = productCart.find((cartItem) => {
-        if (cartItem.product.id === selectedProduct.id) {
-          return cartItem;
-        }
-      });
+      const existingCartItem = productCart.find(
+        (cartItem) => cartItem.product.id === selectedProduct.id
+      );
       if (existingCartItem) {
         existingCartItem.quantity++;
       } else {
@@ -817,8 +843,6 @@ const renderProducts = (products) => {
   });
 };
 
-// GETTING THE SEARCH INPUT FROM THE DOCUMENT
-const searchInput = document.querySelector('.searchInput');
 // GETTING THE SEARCH QUERY FROM THE URL
 const params = new URLSearchParams(window.location.search);
 // STORING THE SEARCH QUERY IN A VARIABLE
@@ -828,7 +852,7 @@ if (productCardContainer) {
   // GIVING A CONDITION TO CHECK IF THE SEARCH QUERY EXISTS
   if (searchQuery) {
     // ADDING THE SEARCH QUERY TO THE SEARCH INPUT
-    searchInput.value = searchQuery;
+    if (searchInput) searchInput.value = searchQuery;
     // FILTERING THROUGH THE PRODUCT DATA TO GET THE PRODUCT NAME AND STORING THE RESULT
     const searchResults = productData.filter((product) => {
       // RETURNING THE PRODUCT NAME IN LOWERCASE AND CHECKING IF IT INCLUDES THE SEARCH QUERY ALSO IN LOWERCASE
@@ -844,34 +868,32 @@ if (productCardContainer) {
 
 if (searchInput) {
   // GIVING AN EVENT LISTENER TO THE SEARCH INPUT
-  searchInput.addEventListener('keydown', (input) => {
+  searchInput.addEventListener('keydown', (e) => {
     // GIVING A CONDITION TO RUN ONCE ENTER KEY IS PRESSED
-    if (input.key === 'Enter') {
-      // STORING THE VALUE IN THE INPUT
-      const getValue = searchInput.value;
-      // GIVING A CONDITION TO CHECK IF THE INPUT IS EMPTY
-      if (!getValue) {
-        // ALERTING THE USER TO ENTER A PRODUCT NAME
-        alert('Please enter a product name to search');
-        // RETURNING THE FUNCTION TO STOP EXECUTION
-        return;
-      }
-      // VALIDATING THE SEARCH QUERY AND REDIRECTING TO THE SHOP PAGE WITH THE SEARCH QUERY IN THE URL
-      window.location = 'shop.html?search=' + getValue;
+    if (e.key === 'Enter') {
+      performSearch();
     }
   });
 
   // ADDING AN EVENT LISTENER TO THE SEARCH INPUT TO RENDER ALL PRODUCTS IF THE INPUT IS EMPTY
   searchInput.addEventListener('input', () => {
     // GIVING A CONDITION TO CHECK IF THE INPUT IS EMPTY
-    if (searchInput.value === '') {
-      // RENDERING ALL PRODUCTS
+    if (searchInput.value.trim() === '') {
+      // Clearing the query also removes it from the address bar.
+      const currentParams = new URLSearchParams(window.location.search);
+      currentParams.delete('search');
+      const nextQuery = currentParams.toString();
+      history.replaceState(
+        null,
+        '',
+        `${window.location.pathname}${nextQuery ? `?${nextQuery}` : ''}`
+      );
       renderProducts(productData);
     }
   });
 }
 
-// CHECKOUT PAGE JAVASCRIPT
+// CHECKOUT SUMMARY
 // GETTING THE CHECKOUT PRODUCT CONTAINER FROM THE HTML DOCUMENT
 const checkoutProductContainer = document.querySelector('.checkoutProductContainer');
 // GETTING THE TOTAL AMOUNT ELEMENT FROM THE HTML DOCUMENT
@@ -887,11 +909,11 @@ if (checkoutProductContainer) {
   // GIVING A CONDITION TO CHECK IF THE PRODUCT CART IS EMPTY
   if (productCart.length === 0) {
     // ADDING A CLASS TO THE EMPTY STATE CONTAINER
-    checkoutContainer.classList.add('emptyCheckout');
+    if (checkoutContainer) checkoutContainer.classList.add('emptyCheckout');
     // REMOVING THE DISPLAY FROM THE TOTAL PRICE CONTAINER
-    totalPrice.style.display = 'none';
+    if (totalPrice) totalPrice.style.display = 'none';
     // CLEARING THE SUMMARY TEXT
-    orderSummaryHeading.textContent = '';
+    if (orderSummaryHeading) orderSummaryHeading.textContent = '';
     // CREATING A CONTAINER FOR THE EMPTY CHECKOUT MESSAGE
     const emptyCheckoutMessage = document.createElement('div');
     // ADDING A CLASS TO THE CONTAINER
@@ -913,7 +935,7 @@ if (checkoutProductContainer) {
     // APPENDING THE EMPTY CHECKOUT MESSAGE CONTAINER TO THE CHECKOUT PRODUCT CONTAINER
     checkoutProductContainer.append(emptyCheckoutMessage);
     // SETTING THE DISPLAY OF THE CHECKOUT CONTAINER INFORMATION TO NONE
-    checkoutCustomerInformation.style.display = 'none';
+    if (checkoutCustomerInformation) checkoutCustomerInformation.style.display = 'none';
     // GIVING A CONDITION TO CHECK IF THE PRODUCT CART IS NOT EMPTY
   } else {
     // LOOPING THROUGH THE PRODUCT CART TO RENDER THE CHECKOUT PRODUCTS
@@ -979,16 +1001,17 @@ if (checkoutProductContainer) {
       return accumulator + checkoutItem.product.price * checkoutItem.quantity;
     }, 0);
     // ADDING THE TOTAL PRICE TO THE TOTAL AMOUNT ELEMENT AND FORMATTING IT TO NGN CURRENCY
-    totalAmount.textContent = Intl.NumberFormat('en-NG', {
-      style: 'currency',
-      currency: 'NGN',
-    }).format(totalPrice);
+    if (totalAmount)
+      totalAmount.textContent = Intl.NumberFormat('en-NG', {
+        style: 'currency',
+        currency: 'NGN',
+      }).format(totalPrice);
     // SETTING THE DISPLAY OF THE CHECKOUT CUSTOMER INFORMATION TO FLEX
-    checkoutCustomerInformation.style.display = 'flex';
+    if (checkoutCustomerInformation) checkoutCustomerInformation.style.display = 'flex';
   }
 }
 
-// GETTING THE CUSTOMER FORM FROM THE HTML DOCUMENT
+// CUSTOMER DETAILS AND PAYSTACK PAYMENT INITIALIZATION
 const customerForm = document.querySelector('.customerForm');
 if (customerForm) {
   // GETTING THE CUSTOMER NAME, EMAIL, TELEPHONE AND ADDRESS FROM THE HTML DOCUMENT
@@ -1027,10 +1050,10 @@ if (customerForm) {
       return; // Exit if payment is already being processed
     }
     // STORING THE CUSTOMER INFORMATION IN VARIABLES
-    const nameValue = name.value;
-    const telValue = tel.value;
+    const nameValue = name.value.trim();
+    const telValue = tel.value.trim();
     const addressValue = address.value.trim();
-    const emailValue = email.value;
+    const emailValue = email.value.trim();
     // GIVING A CONDITION TO CHECK IF THE CUSTOMER INFORMATION IS EMPTY AND DISPLAYING AN ERROR MESSAGE
     if (nameValue === '') {
       nameError.textContent = 'Please enter your name';
@@ -1067,9 +1090,6 @@ if (customerForm) {
           };
         }),
       };
-      console.log('ADDRESS BEING SUBMITTED:', JSON.stringify(addressValue));
-      console.log(orderData.items);
-      console.log(typeof orderData.items[0].productId);
       // Creating a variable to store the data fetched for the order data of the customer
       try {
         const payResponse = await fetch('/.netlify/functions/create-payment', {
@@ -1148,20 +1168,21 @@ if (customerForm) {
   });
 }
 
-let formData;
-let sendFormData;
+// Submit the contact form using Netlify Forms' URL-encoded request format.
 const contactFormSection = document.querySelector('.contactFormSection');
 const formFeedBack = document.querySelector('.formFeedBack');
 const sendMessageBtn = document.querySelector('.sendMessageBtn');
 if (contactFormSection) {
   contactFormSection.addEventListener('submit', async (event) => {
     event.preventDefault();
-    sendMessageBtn.disabled = true;
-    formFeedBack.classList.remove('success', 'formError');
-    formFeedBack.textContent = '';
+    if (sendMessageBtn) sendMessageBtn.disabled = true;
+    if (formFeedBack) {
+      formFeedBack.classList.remove('success', 'formError');
+      formFeedBack.textContent = '';
+    }
     try {
-      formData = new FormData(contactFormSection);
-      sendFormData = await fetch('/', {
+      const formData = new FormData(contactFormSection);
+      const sendFormData = await fetch('/', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/x-www-form-urlencoded',
@@ -1169,21 +1190,28 @@ if (contactFormSection) {
         body: new URLSearchParams(formData).toString(),
       });
       if (sendFormData.ok) {
-        formFeedBack.classList.add('success');
-        formFeedBack.textContent =
-          "Thank you! Your message has been successfully sent. We'll get back to you soon.";
+        if (formFeedBack) {
+          formFeedBack.classList.add('success');
+          formFeedBack.textContent =
+            "Thank you! Your message has been successfully sent. We'll get back to you soon.";
+        }
         contactFormSection.reset();
       } else {
-        formFeedBack.classList.add('formError');
-        formFeedBack.textContent = "Sorry, we couldn't send your message. Please try again later.";
+        if (formFeedBack) {
+          formFeedBack.classList.add('formError');
+          formFeedBack.textContent =
+            "Sorry, we couldn't send your message. Please try again later.";
+        }
       }
     } catch (error) {
-      formFeedBack.classList.remove('success', 'formError');
-      formFeedBack.classList.add('formError');
-      formFeedBack.textContent =
-        "Due to a connection failure, we couldn't send your message. Please try again later.";
+      if (formFeedBack) {
+        formFeedBack.classList.remove('success', 'formError');
+        formFeedBack.classList.add('formError');
+        formFeedBack.textContent =
+          "Due to a connection failure, we couldn't send your message. Please try again later.";
+      }
     } finally {
-      sendMessageBtn.disabled = false;
+      if (sendMessageBtn) sendMessageBtn.disabled = false;
     }
   });
 }
